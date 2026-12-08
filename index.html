@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Prism — Motion Gallery</title>
+<meta name="description" content="Prism — an animated, filterable image gallery with lightbox, demo by Shweta Bhoir." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖼️</text></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{--bg:#0c0d10;--text:#eef0f4;--dim:#9aa0ac;--accent:#ffb020;--border:rgba(255,255,255,.1)}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:"Outfit",system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:60px 22px}
+  header{text-align:center;margin-bottom:40px}
+  header h1{font-size:clamp(2.2rem,6vw,3.4rem);font-weight:800;letter-spacing:-1.5px}
+  header h1 span{color:var(--accent)}
+  header p{color:var(--dim);margin-top:8px}
+
+  .filters{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:34px}
+  .filters button{padding:9px 20px;border-radius:100px;border:1px solid var(--border);background:transparent;color:var(--dim);font-family:inherit;font-weight:600;font-size:.9rem;cursor:pointer;transition:.25s}
+  .filters button.on{background:var(--accent);color:#0c0d10;border-color:var(--accent)}
+  .filters button:hover:not(.on){color:var(--text);border-color:var(--accent)}
+
+  .grid{columns:3 260px;column-gap:16px}
+  .tile{break-inside:avoid;margin-bottom:16px;border-radius:16px;overflow:hidden;position:relative;cursor:pointer;
+        border:1px solid var(--border);opacity:0;transform:translateY(26px) scale(.97);animation:enter .6s cubic-bezier(.2,.8,.3,1) forwards}
+  @keyframes enter{to{opacity:1;transform:none}}
+  .tile.hide{display:none}
+  .art{width:100%;display:block;transition:transform .6s cubic-bezier(.2,.8,.3,1)}
+  .tile:hover .art{transform:scale(1.08)}
+  .tile .cap{position:absolute;inset:auto 0 0 0;padding:28px 16px 14px;
+    background:linear-gradient(transparent,rgba(0,0,0,.75));opacity:0;transform:translateY(10px);transition:.35s}
+  .tile:hover .cap{opacity:1;transform:none}
+  .cap b{display:block;font-weight:600}.cap small{color:var(--accent)}
+
+  /* lightbox */
+  .lb{position:fixed;inset:0;background:rgba(5,6,8,.92);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:100;padding:20px;animation:fade .3s}
+  .lb.open{display:flex}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .lb-stage{max-width:720px;width:100%;animation:zoom .35s cubic-bezier(.2,.9,.3,1)}
+  @keyframes zoom{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+  .lb-stage .art{border-radius:18px;border:1px solid var(--border)}
+  .lb-cap{text-align:center;margin-top:16px}.lb-cap b{font-size:1.2rem}.lb-cap small{color:var(--accent);display:block}
+  .lb-btn{position:absolute;top:50%;transform:translateY(-50%);width:50px;height:50px;border-radius:50%;border:1px solid var(--border);
+    background:rgba(255,255,255,.08);color:#fff;font-size:1.5rem;cursor:pointer;display:grid;place-items:center;transition:.2s}
+  .lb-btn:hover{background:var(--accent);color:#0c0d10}
+  .lb-prev{left:16px}.lb-next{right:16px}
+  .lb-close{position:absolute;top:16px;right:16px;width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:rgba(255,255,255,.08);color:#fff;font-size:1.3rem;cursor:pointer;transition:.2s}
+  .lb-close:hover{background:var(--accent);color:#0c0d10}
+
+  footer{text-align:center;color:var(--dim);font-size:.85rem;padding:40px 0 10px}
+  footer a{color:var(--accent)}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tile{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Pris<span>m</span></h1>
+    <p>A filterable, animated gallery with a lightbox — built with CSS &amp; vanilla JS.</p>
+  </header>
+  <div class="filters" id="filters">
+    <button data-f="all" class="on">All</button>
+    <button data-f="aurora">Aurora</button>
+    <button data-f="geometry">Geometry</button>
+    <button data-f="sunset">Sunset</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <footer>Prism — a demo by Shweta Bhoir · <a href="https://github.com/shwetabhoir/motion-gallery">Source on GitHub</a></footer>
+</div>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true">
+  <button class="lb-close" id="lbClose" aria-label="Close">✕</button>
+  <button class="lb-btn lb-prev" id="lbPrev" aria-label="Previous">‹</button>
+  <div class="lb-stage"><div id="lbArt"></div><div class="lb-cap"><b id="lbTitle"></b><small id="lbCat"></small></div></div>
+  <button class="lb-btn lb-next" id="lbNext" aria-label="Next">›</button>
+</div>
+
+<script>
+(function(){
+  // each "image" is a generated SVG gradient artwork — fully self-contained
+  const pieces=[
+    {t:"Northern Lights",c:"aurora",h:320,g:["#00c9a7","#1e3a8a"]},
+    {t:"Mint Flow",c:"aurora",h:240,g:["#43e97b","#38f9d7"]},
+    {t:"Prisma",c:"geometry",h:280,g:["#7c5cff","#19d3ff"]},
+    {t:"Golden Hour",c:"sunset",h:300,g:["#ff8008","#ffc837"]},
+    {t:"Facets",c:"geometry",h:230,g:["#f857a6","#ff5858"]},
+    {t:"Dusk",c:"sunset",h:340,g:["#355c7d","#f67280"]},
+    {t:"Teal Drift",c:"aurora",h:260,g:["#0e6e55","#14b88a"]},
+    {t:"Tessellate",c:"geometry",h:300,g:["#30cfd0","#330867"]},
+    {t:"Ember",c:"sunset",h:250,g:["#f12711","#f5af19"]}
+  ];
+  function svg(p){
+    const id="g"+Math.random().toString(36).slice(2,7);
+    return `data:image/svg+xml,`+encodeURIComponent(
+      `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 ${p.h}'>
+      <defs><linearGradient id='${id}' x1='0' y1='0' x2='1' y2='1'>
+      <stop offset='0' stop-color='${p.g[0]}'/><stop offset='1' stop-color='${p.g[1]}'/></linearGradient></defs>
+      <rect width='400' height='${p.h}' fill='url(#${id})'/>
+      <circle cx='300' cy='70' r='120' fill='rgba(255,255,255,.12)'/>
+      <circle cx='90' cy='${p.h-40}' r='80' fill='rgba(0,0,0,.12)'/></svg>`);
+  }
+  const grid=document.getElementById("grid");
+  let current=0, view=pieces;
+  pieces.forEach((p,i)=>{
+    const d=document.createElement("div");
+    d.className="tile";d.dataset.cat=p.c;d.style.animationDelay=(i*60)+"ms";
+    d.innerHTML=`<img class="art" loading="lazy" alt="${p.t}" src="${svg(p)}"><div class="cap"><b>${p.t}</b><small>${p.c}</small></div>`;
+    d.onclick=()=>open(i);
+    grid.appendChild(d);
+  });
+
+  // filters
+  document.querySelectorAll("#filters button").forEach(b=>b.onclick=()=>{
+    const f=b.dataset.f;
+    document.querySelectorAll("#filters button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
+    document.querySelectorAll(".tile").forEach((t,i)=>{
+      const show=f==="all"||t.dataset.cat===f;
+      t.classList.toggle("hide",!show);
+      if(show){t.style.animation="none";t.offsetHeight;t.style.animation="enter .5s cubic-bezier(.2,.8,.3,1) forwards";}
+    });
+  });
+
+  // lightbox
+  const lb=document.getElementById("lb");
+  function open(i){current=i;paint();lb.classList.add("open");}
+  function close(){lb.classList.remove("open");}
+  function paint(){
+    const p=pieces[current];
+    document.getElementById("lbArt").innerHTML=`<img class="art" alt="${p.t}" src="${svg(p)}">`;
+    document.getElementById("lbTitle").textContent=p.t;
+    document.getElementById("lbCat").textContent=p.c;
+  }
+  const step=d=>{current=(current+d+pieces.length)%pieces.length;paint();};
+  document.getElementById("lbClose").onclick=close;
+  document.getElementById("lbPrev").onclick=()=>step(-1);
+  document.getElementById("lbNext").onclick=()=>step(1);
+  lb.addEventListener("click",e=>{if(e.target===lb)close();});
+  addEventListener("keydown",e=>{if(!lb.classList.contains("open"))return;
+    if(e.key==="Escape")close();if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1);});
+})();
+</script>
+</body>
+</html>
